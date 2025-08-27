@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>UEH-RIDE</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+  <!-- Routing Machine -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.css"/>
+  <script src="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.js"></script>
+</head>
+<body>
+<div class="container">
+  <div class="sidebar">
+    <h2>🚖 UEH-RIDE</h2>
+    <label>Điểm đi</label>
+    <select id="start">
+      {% for p in places %}
+      <option value="{{ p }}">{{ p }}</option>
+      {% endfor %}
+    </select>
+
+    <label>Điểm đến</label>
+    <select id="end">
+      {% for p in places %}
+      <option value="{{ p }}">{{ p }}</option>
+      {% endfor %}
+    </select>
+
+    <label>Loại xe</label>
+    <select id="vehicle">
+      <option>Xe máy</option>
+      <option>Xe máy Plus</option>
+      <option>Xe 4 chỗ</option>
+      <option>Xe 7 chỗ</option>
+    </select>
+
+    <label>Giờ đi</label>
+    <input type="time" id="time" value="08:30">
+
+    <label>Mã giảm giá</label>
+    <select id="voucher">
+      <option value="">--Không dùng--</option>
+      {% for k, v in vouchers.items() %}
+      <option value="{{k}}">{{ v.label }}</option>
+      {% endfor %}
+    </select>
+
+    <label>Thanh toán</label>
+    <select id="payment">
+      <option>Tiền mặt</option>
+      <option>MoMo</option>
+      <option>ZaloPay</option>
+      <option>VNPay</option>
+    </select>
+
+    <label>
+      <input type="checkbox" id="silent"> Chuyến xe im lặng
+    </label>
+
+    <button id="bookBtn">Đặt xe</button>
+
+    <div id="result"></div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<script>
+  const map = L.map('map').setView([10.77, 106.69], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+  let control;
+
+  // Lưu danh sách tất cả các điểm
+  const allPlaces = [...document.querySelectorAll("#start option")].map(o => o.value);
+
+  // Khi thay đổi điểm đi → cập nhật điểm đến
+  document.getElementById("start").addEventListener("change", () => {
+    const start = document.getElementById("start").value;
+    const endSelect = document.getElementById("end");
+    endSelect.innerHTML = ""; // xóa danh sách cũ
+    allPlaces.forEach(p => {
+      if (p !== start) {
+        const opt = document.createElement("option");
+        opt.value = p;
+        opt.textContent = p;
+        endSelect.appendChild(opt);
+      }
+    });
+  });
+
+  // Khi bấm Đặt xe
+  document.getElementById("bookBtn").addEventListener("click", async () => {
+    const start = document.getElementById("start").value;
+    const end = document.getElementById("end").value;
+    const vehicle = document.getElementById("vehicle").value;
+    const time = document.getElementById("time").value;
+    const voucher = document.getElementById("voucher").value;
+    const weather = "Nắng"; // demo: chưa call API thời tiết
+
+    if (start === end) {
+      alert("Điểm đi và điểm đến không được trùng nhau!");
+      return;
+    }
+
+    const res = await fetch("/calculate", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ start, end, vehicle, time, voucher, weather })
+    });
+    const data = await res.json();
+
+    document.getElementById("result").innerHTML = `
+      <p><b>Khoảng cách:</b> ${data.distance} km</p>
+      <p><b>Thời tiết:</b> ${data.weather}</p>
+      <p><b>Giá gốc:</b> ${data.price.toLocaleString()} VND</p>
+      <p><b>Sau giảm giá:</b> ${data.final_price.toLocaleString()} VND</p>
+    `;
+
+    if (control) map.removeControl(control);
+    control = L.Routing.control({
+      waypoints: [
+        L.latLng(data.A[0], data.A[1]),
+        L.latLng(data.B[0], data.B[1])
+      ],
+      routeWhileDragging: false,
+      addWaypoints: false
+    }).addTo(map);
+  });
+</script>
+</body>
+</html>
